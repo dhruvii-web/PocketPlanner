@@ -17,7 +17,11 @@ const normalizeMongoUri = (uri) => {
 };
 
 const connectDB = async () => {
-  const rawUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/PocketPlanner";
+  const rawUri = process.env.MONGO_URI;
+
+if (!rawUri) {
+  throw new Error("MONGO_URI environment variable is required");
+}
   const mongoUri = normalizeMongoUri(rawUri);
 
   try {

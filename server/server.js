@@ -1,8 +1,8 @@
-import dotenv from "dotenv";
+
+
+import "dotenv/config";
 import app from "./app.js";
 import connectDB from "./config/db.js";
-
-dotenv.config();
 
 const PORT = process.env.PORT || 5000;
 
@@ -14,11 +14,8 @@ const startServer = async () => {
 
     await connectDB();
 
-    app.listen(PORT, () => {
-      console.log("======================================");
-      console.log("Pocket Planner backend started");
-      console.log(`Server: http://localhost:${PORT}`);
-      console.log("======================================");
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Pocket Planner backend running on port ${PORT}`);
     });
   } catch (error) {
     console.error("Failed to start backend:", error.message);

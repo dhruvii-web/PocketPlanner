@@ -23,15 +23,20 @@ const app = express();
 
 app.disable("x-powered-by");
 
-const allowedOrigins = (process.env.CORS_ORIGIN || process.env.CLIENT_URL || "")
+
+const allowedOrigins = (
+  process.env.CORS_ORIGIN ||
+  process.env.CLIENT_URL ||
+  "http://localhost:5173"
+)
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
         return callback(null, true);
       }
 
