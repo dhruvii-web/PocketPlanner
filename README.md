@@ -46,3 +46,6 @@ Backend deployment should be a separate Node service connected to MongoDB and co
 - Added Mongo-backed linked bank/card accounts and transaction sourcing.
 - Implemented trip collaboration with SMS invites, chat, and AI-assisted planning.
 - Prepared the app for Netlify/Vercel frontend deployment and separate backend hosting.
+
+## Live Link
+- https://celadon-druid-3c43bb.netlify.app/
