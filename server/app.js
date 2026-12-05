@@ -73,6 +73,14 @@ app.get("/api/health", (req, res) => {
   res.json({ success: true, status: "ok" });
 });
 
+app.get("/api/test", (req, res) => {
+  res.json({
+    success: true,
+    message: "API is working!"
+  });
+});
+
+
 app.use(notFound);
 app.use(errorHandler);
 
