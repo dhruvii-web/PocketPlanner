@@ -29,6 +29,11 @@ export const createConnection = async (payload) => {
   };
 };
 
+export const approveConnection = async (id) => {
+  const { data } = await api.post(`/payzo/connections/${id}/accept`);
+  return normalizeConnection(data.connection);
+};
+
 export const resendConnectionInvite = async (id) => {
   const { data } = await api.post(`/payzo/connections/${id}/resend`);
   return data;
@@ -49,4 +54,9 @@ export const createTransaction = async (payload) => {
     ...data,
     transaction: normalizeTransaction(data.transaction),
   };
+};
+
+export const updateTransactionStatus = async (id, status) => {
+  const { data } = await api.put(`/payzo/transactions/${id}`, { status });
+  return normalizeTransaction(data.transaction);
 };

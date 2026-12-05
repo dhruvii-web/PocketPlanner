@@ -18,24 +18,26 @@ export const addExpense = async (req, res) => {
       date,
     } = req.body;
 
-    if (!title || !amount || !category) {
+    const numericAmount = Number(amount);
+
+    if (!title || !Number.isFinite(numericAmount) || numericAmount <= 0 || !category) {
       return res.status(400).json({
         success: false,
-        message: "Please fill all required fields.",
+        message: "Please provide a valid title, positive amount, and category.",
       });
     }
 
     const expense = await Expense.create({
       user: req.user._id,
-      title,
-      amount,
+      title: String(title).trim(),
+      amount: numericAmount,
       category,
-      type,
-      paymentMethod,
-      sourceAccountId,
-      sourceAccountName,
-      notes,
-      date,
+      type: type === "Income" ? "Income" : "Expense",
+      paymentMethod: paymentMethod || "Cash",
+      sourceAccountId: sourceAccountId || "",
+      sourceAccountName: sourceAccountName || "",
+      notes: notes || "",
+      date: date || Date.now(),
     });
 
     res.status(201).json({
@@ -43,7 +45,6 @@ export const addExpense = async (req, res) => {
       message: "Expense added successfully.",
       expense,
     });
-
   } catch (error) {
     console.error(error);
 
@@ -62,14 +63,13 @@ export const getExpenses = async (req, res) => {
   try {
     const expenses = await Expense.find({
       user: req.user._id,
-    }).sort({ date: -1 });
+    }).sort({ date: -1, createdAt: -1 });
 
     res.status(200).json({
       success: true,
       count: expenses.length,
       expenses,
     });
-
   } catch (error) {
     console.error(error);
 
@@ -86,7 +86,6 @@ export const getExpenses = async (req, res) => {
 
 export const updateExpense = async (req, res) => {
   try {
-
     const expense = await Expense.findOne({
       _id: req.params.id,
       user: req.user._id,
@@ -99,29 +98,34 @@ export const updateExpense = async (req, res) => {
       });
     }
 
-    const {
-      title,
-      amount,
-      category,
-      type,
-      paymentMethod,
-      sourceAccountId,
-      sourceAccountName,
-      notes,
-      date,
-    } = req.body;
+    const allowed = [
+      "title",
+      "amount",
+      "category",
+      "type",
+      "paymentMethod",
+      "sourceAccountId",
+      "sourceAccountName",
+      "notes",
+      "date",
+    ];
 
-    Object.assign(expense, {
-      title,
-      amount,
-      category,
-      type,
-      paymentMethod,
-      sourceAccountId,
-      sourceAccountName,
-      notes,
-      date,
-    });
+    for (const key of allowed) {
+      if (req.body[key] !== undefined) {
+        if (key === "amount") {
+          const num = Number(req.body.amount);
+          if (!Number.isFinite(num) || num <= 0) {
+            return res.status(400).json({
+              success: false,
+              message: "Amount must be a positive number.",
+            });
+          }
+          expense.amount = num;
+        } else {
+          expense[key] = req.body[key];
+        }
+      }
+    }
 
     await expense.save();
 
@@ -130,14 +134,11 @@ export const updateExpense = async (req, res) => {
       message: "Expense updated successfully.",
       expense,
     });
-
-  } catch (error) {
-
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Server Error",
     });
-
   }
 };
 
@@ -146,21 +147,17 @@ export const updateExpense = async (req, res) => {
 // ==============================
 
 export const deleteExpense = async (req, res) => {
-
   try {
-
     const expense = await Expense.findOne({
       _id: req.params.id,
       user: req.user._id,
     });
 
     if (!expense) {
-
       return res.status(404).json({
         success: false,
         message: "Expense not found.",
       });
-
     }
 
     await expense.deleteOne();
@@ -169,14 +166,10 @@ export const deleteExpense = async (req, res) => {
       success: true,
       message: "Expense deleted successfully.",
     });
-
-  } catch (error) {
-
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Server Error",
     });
-
   }
-
 };

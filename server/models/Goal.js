@@ -33,6 +33,24 @@ const goalSchema = new mongoose.Schema(
       min: 0,
     },
 
+    frequency: {
+      type: String,
+      enum: ["monthly", "quarterly", "yearly"],
+      default: "monthly",
+    },
+
+    monthlyInvestment: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    reminderFrequency: {
+      type: String,
+      enum: ["daily", "weekly", "monthly"],
+      default: "daily",
+    },
+
     targetDate: {
       type: String,
       default: "",
@@ -49,6 +67,11 @@ const goalSchema = new mongoose.Schema(
       default: 0,
       min: 0,
       max: 100,
+    },
+
+    achieved: {
+      type: Boolean,
+      default: false,
     },
 
     status: {

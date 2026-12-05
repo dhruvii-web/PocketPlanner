@@ -59,8 +59,7 @@ export const updateProfile = async (req, res) => {
       message: "Profile updated successfully.",
       user,
     });
-
-  } catch (error) {
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Server Error",

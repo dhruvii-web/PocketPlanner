@@ -1,196 +1,258 @@
-import { userData } from "../data/userData";
-
-const Insights = () => {
-
-  const { progress, stats, name } = userData;
-
-  // 🌈 VIBGYOR SYSTEM
-  const stages = [
-    { name: "Survivor", color: "bg-red-500" },
-    { name: "Stabilizing", color: "bg-orange-500" },
-    { name: "Balancer", color: "bg-yellow-500" },
-    { name: "Builder", color: "bg-green-500" },
-    { name: "Strategist", color: "bg-blue-500" },
-    { name: "Architect", color: "bg-indigo-500" },
-    { name: "Elite", color: "bg-purple-500" },
-  ];
-
-  const getCurrentStageIndex = (progress) => {
-    return Math.min(
-      Math.floor(progress / (100 / stages.length)),
-      stages.length - 1
-    );
+const Insights = ({ data, user, onNavigate }) => {
+  const summary = data?.summary || {};
+  const stage = data?.stage || {
+    progress: 15,
+    currentStage: { name: "Survivor", color: "bg-red-500" },
+    nextStage: { name: "Stabilizing", color: "bg-orange-500" },
   };
+  const recentExpenses = data?.recentExpenses || [];
+  const monthly = data?.monthly || {};
+  const goals = data?.goals || [];
+  const trips = data?.trips || [];
+  const insights = data?.insights || [];
 
-  const currentIndex = getCurrentStageIndex(progress);
+  const monthlyEntries = Object.entries(monthly);
+  const maxMonthly = Math.max(1, ...monthlyEntries.map(([, val]) => val));
 
-  const currentStage = stages[currentIndex];
-
-  const nextStage =
-    stages[Math.min(currentIndex + 1, stages.length - 1)];
+  const greetingHour = new Date().getHours();
+  const greeting =
+    greetingHour < 12 ? "Good morning" : greetingHour < 17 ? "Good afternoon" : "Good evening";
 
   return (
-    <div className="space-y-10">
-
-      {/* 🔥 HERO SECTION */}
-      <div className="bg-white rounded-3xl p-10 shadow-sm">
-
-        <p className="text-sm text-gray-500 mb-3">
-          Good evening, {name} 👋
-        </p>
-
-        <h1 className="text-4xl font-semibold text-[#5a1a1a] leading-tight">
-          You're making strong financial progress.
-        </h1>
-
-        <p className="mt-4 text-lg text-gray-600">
-          You're currently a{" "}
-          <span className="font-semibold">
-            {currentStage.name}
-          </span>{" "}
-          — {progress}% towards{" "}
-          <span className="font-semibold">
-            {nextStage.name}
-          </span>
-        </p>
-
-        {/* Progress Bar */}
-        <div className="mt-8">
-
-          <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
-
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${currentStage.color}`}
-              style={{ width: `${progress}%` }}
-            />
-
+    <div className="max-w-6xl mx-auto space-y-6">
+      {/* Hero Financial Progress */}
+      <div className="bg-white rounded-3xl p-6 md:p-8 shadow-xs border border-[#e8dccb]">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <p className="text-sm text-gray-500 mb-1">
+              {greeting}, {user?.fullName || "Planner"} 👋
+            </p>
+            <h1 className="text-2xl md:text-3xl font-bold text-[#5a1a1a]">
+              Your Financial Overview
+            </h1>
+            <p className="mt-2 text-sm md:text-base text-gray-600">
+              Current stage:{" "}
+              <span className="font-semibold text-[#5a1a1a]">{stage.currentStage?.name}</span> —{" "}
+              {stage.progress}% towards{" "}
+              <span className="font-semibold">{stage.nextStage?.name}</span>
+            </p>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate("intellitrack")}
+              className="px-4 py-2 bg-[#5a1a1a] text-white rounded-xl text-sm font-medium hover:bg-[#471414] transition cursor-pointer"
+            >
+              + Add Expense
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("inbox")}
+              className="px-4 py-2 bg-[#f5efe6] text-[#5a1a1a] rounded-xl text-sm font-medium hover:bg-[#eadecf] transition cursor-pointer"
+            >
+              Ask PocketGuide
+            </button>
+          </div>
         </div>
 
+        <div className="mt-6">
+          <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${stage.currentStage?.color || "bg-[#5a1a1a]"}`}
+              style={{ width: `${stage.progress}%` }}
+            />
+          </div>
+        </div>
       </div>
 
-
-      {/* 🔥 QUICK INSIGHTS */}
-      <div className="grid md:grid-cols-2 gap-6">
-
-        {/* FOOD */}
-        {stats.foodSpendingChange > 20 && (
-          <QuickInsight
-            icon="🍔"
-            title="Food spending increased"
-            text={`Spending is up by ${stats.foodSpendingChange}% this week.`}
-          />
-        )}
-
-        {/* SAVINGS */}
-        {stats.savingsChange > 0 && (
-          <QuickInsight
-            icon="💰"
-            title="Savings improved"
-            text={`Your savings improved by ${stats.savingsChange}%.`}
-          />
-        )}
-
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl p-5 border border-[#e8dccb] shadow-xs">
+          <p className="text-xs font-medium text-gray-500">Total Income</p>
+          <p className="text-2xl font-bold text-green-700 mt-1">
+            ₹{Number(summary.totalIncome || 0).toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl p-5 border border-[#e8dccb] shadow-xs">
+          <p className="text-xs font-medium text-gray-500">Total Expenses</p>
+          <p className="text-2xl font-bold text-red-700 mt-1">
+            ₹{Number(summary.totalExpense || 0).toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl p-5 border border-[#e8dccb] shadow-xs">
+          <p className="text-xs font-medium text-gray-500">Net Balance</p>
+          <p
+            className={`text-2xl font-bold mt-1 ${
+              (summary.balance || 0) >= 0 ? "text-[#5a1a1a]" : "text-orange-700"
+            }`}
+          >
+            ₹{Number(summary.balance || 0).toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl p-5 border border-[#e8dccb] shadow-xs">
+          <p className="text-xs font-medium text-gray-500">Savings Rate</p>
+          <p className="text-2xl font-bold text-blue-700 mt-1">
+            {summary.savingsRate ?? 0}%
+          </p>
+        </div>
       </div>
 
+      {/* Middle Row: Monthly Spending + Live Insights */}
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-3xl p-6 border border-[#e8dccb] shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-[#5a1a1a]">Monthly Spending</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("intellitrack")}
+              className="text-xs text-[#5a1a1a] hover:underline cursor-pointer"
+            >
+              View IntelliTrack →
+            </button>
+          </div>
 
-      {/* 🔥 SMART MESSAGE */}
-      <div className="bg-[#5a1a1a] text-white rounded-3xl p-8">
-
-        <p className="text-sm uppercase tracking-wider text-white/60 mb-3">
-          Pocket Insight
-        </p>
-
-        <h2 className="text-2xl font-semibold leading-relaxed">
-          You're close to becoming an{" "}
-          <span className="text-blue-300">
-            {nextStage.name}
-          </span>.
-        </h2>
-
-        <p className="mt-3 text-white/70">
-          Keep tracking expenses consistently to unlock higher financial levels.
-        </p>
-
-      </div>
-
-
-      {/* 📰 FINANCIAL NEWS */}
-      <div className="bg-white rounded-3xl p-8 shadow-sm">
-
-        <h2 className="text-2xl font-semibold text-[#5a1a1a] mb-6">
-          Financial News
-        </h2>
-
-        <div className="space-y-5">
-
-          <NewsItem
-            icon="📈"
-            text="Stock market shows steady growth this week"
-          />
-
-          <NewsItem
-            icon="💰"
-            text="RBI may revise interest rates soon"
-          />
-
-          <NewsItem
-            icon="📉"
-            text="Inflation expected to cool down next quarter"
-          />
-
+          {monthlyEntries.length === 0 ? (
+            <p className="text-sm text-gray-500 py-8 text-center">
+              Log your first expense in IntelliTrack to see monthly trends.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {monthlyEntries.map(([month, amount]) => (
+                <div key={month}>
+                  <div className="flex justify-between text-xs font-medium text-gray-700 mb-1">
+                    <span>{month}</span>
+                    <span>₹{Number(amount).toLocaleString()}</span>
+                  </div>
+                  <div className="w-full h-2.5 bg-[#f5efe6] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#5a1a1a] rounded-full"
+                      style={{ width: `${Math.round((amount / maxMonthly) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
+        <div className="bg-white rounded-3xl p-6 border border-[#e8dccb] shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-[#5a1a1a]">Live Insights</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("inbox")}
+              className="text-xs text-[#5a1a1a] hover:underline cursor-pointer"
+            >
+              Open Inbox →
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {insights.slice(0, 4).map((insight, idx) => (
+              <div
+                key={idx}
+                className="p-3.5 rounded-2xl bg-[#f8f4ee] border border-[#e8dccb] flex items-start gap-3"
+              >
+                <span className="text-xl">{insight.icon}</span>
+                <div>
+                  <p className="text-sm font-semibold text-[#5a1a1a]">{insight.title}</p>
+                  <p className="text-xs text-gray-600 mt-0.5">{insight.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
+      {/* Bottom Row: Recent Transactions, Goals, Trips */}
+      <div className="grid lg:grid-cols-3 gap-6">
+        <div className="bg-white rounded-3xl p-6 border border-[#e8dccb] shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-[#5a1a1a]">Recent Activity</h3>
+            <span className="text-xs text-gray-500">{summary.transactions || 0} total</span>
+          </div>
+          {recentExpenses.length === 0 ? (
+            <p className="text-sm text-gray-500">No transactions yet.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {recentExpenses.map((tx) => (
+                <div key={tx._id} className="flex items-center justify-between text-sm py-1.5 border-b border-gray-100 last:border-0">
+                  <div className="min-w-0 pr-2">
+                    <p className="font-medium text-gray-800 truncate">{tx.title}</p>
+                    <p className="text-xs text-gray-500">{tx.category}</p>
+                  </div>
+                  <span className={`font-semibold shrink-0 ${tx.type === "Income" ? "text-green-700" : "text-red-700"}`}>
+                    {tx.type === "Income" ? "+" : "-"}₹{Number(tx.amount).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-3xl p-6 border border-[#e8dccb] shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-[#5a1a1a]">Visiona Goals</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate("visiona")}
+              className="text-xs text-[#5a1a1a] hover:underline cursor-pointer"
+            >
+              Manage →
+            </button>
+          </div>
+          {goals.length === 0 ? (
+            <p className="text-sm text-gray-500">No dreams created yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {goals.map((goal) => (
+                <div key={goal._id} className="p-3 rounded-xl bg-[#f8f4ee]">
+                  <div className="flex justify-between text-sm font-medium">
+                    <span className="truncate">{goal.title}</span>
+                    <span>{goal.progress}%</span>
+                  </div>
+                  <div className="w-full h-2 bg-gray-200 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="h-full bg-[#5a1a1a] rounded-full"
+                      style={{ width: `${Math.min(100, goal.progress || 0)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-3xl p-6 border border-[#e8dccb] shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-[#5a1a1a]">Upcoming Trips</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate("itenera")}
+              className="text-xs text-[#5a1a1a] hover:underline cursor-pointer"
+            >
+              Plan →
+            </button>
+          </div>
+          {trips.length === 0 ? (
+            <p className="text-sm text-gray-500">No trips planned yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {trips.map((trip) => (
+                <div key={trip._id} className="p-3 rounded-xl bg-[#f8f4ee]">
+                  <p className="font-medium text-sm text-[#5a1a1a]">{trip.name}</p>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    📍 {trip.destination} • {trip.days}d • ₹{Number(trip.budget || 0).toLocaleString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
 
 export default Insights;
-
-
-
-// 🔥 QUICK INSIGHT CARD
-const QuickInsight = ({ icon, title, text }) => (
-  <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-    <div className="flex items-start gap-4">
-
-      <span className="text-3xl">
-        {icon}
-      </span>
-
-      <div>
-
-        <h3 className="text-lg font-semibold text-gray-800">
-          {title}
-        </h3>
-
-        <p className="text-gray-500 mt-1">
-          {text}
-        </p>
-
-      </div>
-
-    </div>
-
-  </div>
-);
-
-
-// 📰 NEWS ITEM
-const NewsItem = ({ icon, text }) => (
-  <div className="flex items-center gap-4">
-
-    <span className="text-2xl">
-      {icon}
-    </span>
-
-    <p className="text-gray-700">
-      {text}
-    </p>
-
-  </div>
-);

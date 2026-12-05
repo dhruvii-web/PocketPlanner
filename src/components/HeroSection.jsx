@@ -1,72 +1,95 @@
-const HeroSection = () => {
+import { useState } from "react";
+
+const HeroSection = ({ onOpenAuth, onExploreFeatures }) => {
+  const [contactInput, setContactInput] = useState("");
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onOpenAuth("register", contactInput.trim());
+  };
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center text-center px-6 bg-[#5a1a1a] text-white">
+    <div className="min-h-screen flex flex-col items-center justify-center text-center px-6 py-12 bg-[#5a1a1a] text-white">
+      <div className="flex flex-col items-center max-w-3xl w-full">
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 text-xs uppercase tracking-widest text-white/85 mb-6">
+          <span>Personal Finance</span>
+          <span>•</span>
+          <span>Trips</span>
+          <span>•</span>
+          <span>Family Pay</span>
+        </div>
 
-      <div className="flex flex-col items-center mt-[10px]">
-
-        {/* Title */}
-        <h1 className="text-6xl md:text-7xl mb-4 font-serif">
+        <h1 className="text-5xl md:text-7xl mb-4 font-serif">
           Pocket Planner
         </h1>
 
-        {/* Tagline */}
-        <p className="text-xl md:text-2xl text-white/80 mb-8">
-          Plan better. Spend smarter.
+        <p className="text-lg md:text-2xl text-white/80 mb-8 max-w-xl">
+          Plan better. Spend smarter. Track expenses, split bills, save for dreams, and organize group trips in one place.
         </p>
 
-        {/* Video */}
-        <div className="w-full max-w-2xl h-56 md:h-72 bg-white/10 rounded-xl flex items-center justify-center mb-10">
-          <p className="text-white/70">Intro Video Coming Soon 🎬</p>
+        {/* Feature Preview Strip */}
+        <div className="w-full max-w-2xl bg-white/10 border border-white/15 rounded-2xl p-6 mb-10 grid grid-cols-2 sm:grid-cols-4 gap-4 text-left">
+          <div className="bg-white/10 rounded-xl p-3">
+            <p className="text-xl mb-1">💸</p>
+            <p className="text-sm font-semibold">IntelliTrack</p>
+            <p className="text-xs text-white/70">Accounts & Expenses</p>
+          </div>
+          <div className="bg-white/10 rounded-xl p-3">
+            <p className="text-xl mb-1">🎯</p>
+            <p className="text-sm font-semibold">Visiona</p>
+            <p className="text-xs text-white/70">Dreams & Goals</p>
+          </div>
+          <div className="bg-white/10 rounded-xl p-3">
+            <p className="text-xl mb-1">✈️</p>
+            <p className="text-sm font-semibold">Itenera</p>
+            <p className="text-xs text-white/70">Trips & PocketGuide</p>
+          </div>
+          <div className="bg-white/10 rounded-xl p-3">
+            <p className="text-xl mb-1">👥</p>
+            <p className="text-sm font-semibold">Divido & Payzo</p>
+            <p className="text-xs text-white/70">Splits & Family Pay</p>
+          </div>
         </div>
 
         {/* CTA */}
-        <div className="w-full max-w-2xl">
-
-          {/* Input */}
-          <div className="flex items-center bg-[#f5efe6] rounded-full shadow-md overflow-hidden">
-
+        <form onSubmit={handleSubmit} className="w-full max-w-xl">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center bg-[#f5efe6] rounded-2xl sm:rounded-full shadow-md overflow-hidden p-1">
             <input
               type="text"
-              placeholder="Enter your email or phone number"
-              className="flex-1 px-6 py-4 bg-transparent outline-none text-black placeholder-gray-500"
+              value={contactInput}
+              onChange={(e) => setContactInput(e.target.value)}
+              placeholder="Enter your email to get started"
+              className="flex-1 px-5 py-3.5 bg-transparent outline-none text-black placeholder-gray-500 text-sm"
             />
 
-            <button className="bg-[#6b1a1a] text-white px-8 py-4 rounded-full m-1">
+            <button
+              type="submit"
+              className="bg-[#5a1a1a] hover:bg-[#3f1010] text-white px-7 py-3.5 rounded-xl sm:rounded-full font-medium transition cursor-pointer"
+            >
               Get started
             </button>
-
           </div>
 
-          {/* Google */}
-          <div className="mt-6 flex items-center justify-center gap-3">
-
-            <span className="text-white/80">
-              Or get started with
-            </span>
-
-            <div className="w-10 h-10 flex items-center justify-center bg-white rounded-full shadow cursor-pointer">
-              <span className="text-black font-medium">G</span>
-            </div>
-
-          </div>
-
-          {/* ✅ Sign In (separate line) */}
-          <p className="mt-4 text-white/80 text-sm text-center">
+          <p className="mt-5 text-white/80 text-sm text-center">
             Already have an account?
-            <span className="ml-2 underline cursor-pointer hover:text-white">
+            <button
+              type="button"
+              onClick={() => onOpenAuth("login", contactInput.trim())}
+              className="ml-2 underline cursor-pointer hover:text-white font-medium"
+            >
               Sign In
-            </span>
+            </button>
           </p>
+        </form>
 
-        </div>
-
-        {/* Scroll */}
-        <p className="mt-8 text-sm text-white/60">
-          ↓ Scroll to explore
-        </p>
-
+        <button
+          type="button"
+          onClick={onExploreFeatures}
+          className="mt-10 text-sm text-white/70 hover:text-white transition cursor-pointer"
+        >
+          ↓ Scroll to explore features
+        </button>
       </div>
-
     </div>
   );
 };

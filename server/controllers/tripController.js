@@ -19,8 +19,9 @@ const parseInvitees = (invitees) => {
     .filter((invitee) => invitee.name && invitee.phone);
 };
 
-const createInviteMessage = ({ trip, invitee, inviteUrl }) => {
-  return `Pocket Planner trip invite from Dhruviibh: ${trip.name} to ${trip.destination}. ${invitee.name}, you were invited to join the group plan. Open this link to accept: ${inviteUrl}`;
+const createInviteMessage = ({ inviterName, trip, invitee, inviteUrl }) => {
+  const sender = inviterName || "a Pocket Planner user";
+  return `Pocket Planner trip invite from ${sender}: ${trip.name} to ${trip.destination}. ${invitee.name}, you were invited to join the group plan. Open this link to accept: ${inviteUrl}`;
 };
 
 export const getTrips = async (req, res) => {
@@ -34,17 +35,35 @@ export const getTrips = async (req, res) => {
 };
 
 export const createTrip = async (req, res) => {
+  const name = (req.body.name || "").trim();
+  const destination = (req.body.destination || "").trim();
+
+  if (!name || !destination) {
+    return res.status(400).json({
+      success: false,
+      message: "Trip name and destination are required.",
+    });
+  }
+
   const invitees = parseInvitees(req.body.invitees);
   const inviteToken = crypto.randomUUID();
 
   const trip = await Trip.create({
     user: req.user._id,
-    ...req.body,
-    groupName: req.body.groupName || req.body.name || "",
+    name,
+    destination,
+    budget: Math.max(0, Number(req.body.budget) || 0),
+    days: Math.max(1, Number(req.body.days) || 1),
+    travellers: Math.max(1, Number(req.body.travellers) || 1),
+    startDate: req.body.startDate || "",
+    groupName: req.body.groupName || name,
     isGroupTrip: Boolean(req.body.isGroupTrip || invitees.length > 0),
     inviteToken,
-    participants: req.body.participants || [],
+    participants: Array.isArray(req.body.participants) ? req.body.participants : [],
     invites: invitees,
+    itinerary: Array.isArray(req.body.itinerary) ? req.body.itinerary : [],
+    checklist: req.body.checklist || undefined,
+    status: req.body.status || "Planning",
     chatEnabled: true,
   });
 
@@ -53,7 +72,12 @@ export const createTrip = async (req, res) => {
   for (const invitee of invitees) {
     const tripInviteToken = crypto.randomUUID();
     const inviteUrl = `${getPublicAppUrl()}/api/trips/invites/${tripInviteToken}/accept`;
-    const inviteMessage = createInviteMessage({ trip, invitee, inviteUrl });
+    const inviteMessage = createInviteMessage({
+      inviterName: req.user?.fullName,
+      trip,
+      invitee,
+      inviteUrl,
+    });
 
     let smsStatus = "queued";
 
@@ -63,7 +87,7 @@ export const createTrip = async (req, res) => {
         body: inviteMessage,
       });
       smsStatus = smsResult.delivered ? "sent" : "queued";
-    } catch (error) {
+    } catch (_error) {
       smsStatus = "failed";
     }
 
@@ -91,11 +115,7 @@ export const createTrip = async (req, res) => {
 };
 
 export const updateTrip = async (req, res) => {
-  const trip = await Trip.findOneAndUpdate(
-    { _id: req.params.id, user: req.user._id },
-    req.body,
-    { new: true, runValidators: true }
-  );
+  const trip = await Trip.findOne({ _id: req.params.id, user: req.user._id });
 
   if (!trip) {
     return res.status(404).json({
@@ -103,6 +123,35 @@ export const updateTrip = async (req, res) => {
       message: "Trip not found.",
     });
   }
+
+  const allowed = [
+    "name",
+    "destination",
+    "budget",
+    "days",
+    "travellers",
+    "startDate",
+    "groupName",
+    "status",
+    "checklist",
+    "itinerary",
+  ];
+
+  for (const field of allowed) {
+    if (req.body[field] !== undefined) {
+      if (field === "budget") {
+        trip.budget = Math.max(0, Number(req.body.budget) || 0);
+      } else if (field === "days") {
+        trip.days = Math.max(1, Number(req.body.days) || 1);
+      } else if (field === "travellers") {
+        trip.travellers = Math.max(1, Number(req.body.travellers) || 1);
+      } else {
+        trip[field] = req.body[field];
+      }
+    }
+  }
+
+  await trip.save();
 
   res.json({
     success: true,
@@ -120,6 +169,11 @@ export const deleteTrip = async (req, res) => {
       message: "Trip not found.",
     });
   }
+
+  await Promise.all([
+    TripInvite.deleteMany({ trip: trip._id }),
+    TripMessage.deleteMany({ trip: trip._id }),
+  ]);
 
   res.json({
     success: true,
@@ -143,7 +197,12 @@ export const inviteTripMembers = async (req, res) => {
   for (const invitee of invitees) {
     const tripInviteToken = crypto.randomUUID();
     const inviteUrl = `${getPublicAppUrl()}/api/trips/invites/${tripInviteToken}/accept`;
-    const inviteMessage = createInviteMessage({ trip, invitee, inviteUrl });
+    const inviteMessage = createInviteMessage({
+      inviterName: req.user?.fullName,
+      trip,
+      invitee,
+      inviteUrl,
+    });
 
     let smsStatus = "queued";
 
@@ -153,7 +212,7 @@ export const inviteTripMembers = async (req, res) => {
         body: inviteMessage,
       });
       smsStatus = smsResult.delivered ? "sent" : "queued";
-    } catch (error) {
+    } catch (_error) {
       smsStatus = "failed";
     }
 
@@ -183,6 +242,9 @@ export const acceptTripInvite = async (req, res) => {
   const tripInvite = await TripInvite.findOne({ inviteToken: req.params.token });
 
   if (!tripInvite) {
+    if (req.accepts("html")) {
+      return res.status(404).send("<h2>Trip invite not found.</h2>");
+    }
     return res.status(404).json({
       success: false,
       message: "Trip invite not found.",
@@ -203,6 +265,12 @@ export const acceptTripInvite = async (req, res) => {
       },
     },
   });
+
+  if (req.accepts("html")) {
+    return res.send(
+      `<!doctype html><html><body style="font-family:sans-serif;background:#f5efe6;color:#5a1a1a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="background:#fff;padding:32px;border-radius:16px;max-width:420px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.08)"><h1>Trip Invite Accepted</h1><p>${tripInvite.name}, you have joined the trip on Pocket Planner!</p></div></body></html>`
+    );
+  }
 
   res.json({
     success: true,
@@ -284,7 +352,7 @@ export const generateTripGuide = async (req, res) => {
     prompt,
   });
 
-  await TripMessage.create({
+  const savedAiMessage = await TripMessage.create({
     trip: trip._id,
     senderUser: req.user._id,
     senderName: "PocketGuide",
@@ -295,5 +363,6 @@ export const generateTripGuide = async (req, res) => {
   res.json({
     success: true,
     response,
+    message: savedAiMessage,
   });
 };

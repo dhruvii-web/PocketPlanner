@@ -15,8 +15,26 @@ const splitSchema = new mongoose.Schema(
       trim: true,
     },
 
+    description: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    totalAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    status: {
+      type: String,
+      enum: ["active", "settled"],
+      default: "active",
+    },
+
     members: {
-      type: [String],
+      type: [mongoose.Schema.Types.Mixed],
       default: [],
     },
 
@@ -26,6 +44,11 @@ const splitSchema = new mongoose.Schema(
     },
 
     settlements: {
+      type: Array,
+      default: [],
+    },
+
+    pendingPayments: {
       type: Array,
       default: [],
     },

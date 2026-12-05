@@ -1,269 +1,292 @@
-import { useState, useEffect } from "react";
-import Sidebar from "../components/Sidebar";
+import { useEffect, useState } from "react";
+import {
+  createReminder,
+  deleteReminder,
+  getReminders,
+  updateReminder,
+} from "../services/reminderService";
 
-const RemindersPage = ({ onNavigate }) => {
-  const [reminders, setReminders] = useState(() => {
-    const saved = JSON.parse(localStorage.getItem("reminders") || "[]");
-    return saved;
-  });
-
+const RemindersPage = () => {
+  const [reminders, setReminders] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [frequency, setFrequency] = useState("daily");
   const [editingId, setEditingId] = useState(null);
+  const [banner, setBanner] = useState({ type: "", text: "" });
+
+  const notify = (text, type = "success") => {
+    setBanner({ type, text });
+    setTimeout(() => setBanner({ type: "", text: "" }), 3000);
+  };
 
   useEffect(() => {
-    localStorage.setItem("reminders", JSON.stringify(reminders));
-  }, [reminders]);
+    let active = true;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const list = await getReminders();
+        if (active) setReminders(list);
+      } catch (error) {
+        if (active) notify(error?.userMessage || "Unable to load reminders.", "error");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const addReminder = () => {
-    if (!title.trim()) {
-      alert("Please enter a reminder title");
-      return;
-    }
-
-    if (editingId) {
-      // Update existing reminder
-      setReminders(reminders.map(r =>
-        r.id === editingId
-          ? {
-              ...r,
-              title,
-              description,
-              frequency,
-              updatedAt: new Date().toLocaleDateString()
-            }
-          : r
-      ));
-      setEditingId(null);
-    } else {
-      // Add new reminder
-      const newReminder = {
-        id: Date.now(),
-        title,
-        description,
-        frequency,
-        createdAt: new Date().toLocaleDateString(),
-        nextReminder: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit"
-        })
-      };
-      setReminders([newReminder, ...reminders]);
-    }
-
-    setTitle("");
-    setDescription("");
-    setFrequency("daily");
-  };
-
-  const deleteReminder = (id) => {
-    setReminders(reminders.filter(r => r.id !== id));
-    if (editingId === id) {
-      setEditingId(null);
-      setTitle("");
-      setDescription("");
-    }
-  };
-
-  const editReminder = (reminder) => {
-    setEditingId(reminder.id);
-    setTitle(reminder.title);
-    setDescription(reminder.description);
-    setFrequency(reminder.frequency);
-  };
-
-  const cancelEdit = () => {
+  const resetForm = () => {
     setEditingId(null);
     setTitle("");
     setDescription("");
     setFrequency("daily");
   };
 
+  const handleSaveReminder = async () => {
+    if (!title.trim()) {
+      notify("Please enter a reminder title.", "error");
+      return;
+    }
+
+    try {
+      if (editingId) {
+        const updated = await updateReminder(editingId, {
+          title: title.trim(),
+          description: description.trim(),
+          frequency,
+        });
+        setReminders((prev) => prev.map((r) => (r.id === editingId ? updated : r)));
+        notify("Reminder updated.");
+      } else {
+        const created = await createReminder({
+          title: title.trim(),
+          description: description.trim(),
+          frequency,
+        });
+        setReminders((prev) => [created, ...prev]);
+        notify("Reminder added.");
+      }
+      resetForm();
+    } catch (error) {
+      notify(error?.userMessage || "Unable to save reminder.", "error");
+    }
+  };
+
+  const handleToggleCompleted = async (e, reminder) => {
+    e.stopPropagation();
+    try {
+      const updated = await updateReminder(reminder.id, {
+        completed: !reminder.completed,
+      });
+      setReminders((prev) => prev.map((r) => (r.id === reminder.id ? updated : r)));
+    } catch (error) {
+      notify(error?.userMessage || "Unable to update reminder.", "error");
+    }
+  };
+
+  const handleDeleteReminder = async (id) => {
+    try {
+      await deleteReminder(id);
+      setReminders((prev) => prev.filter((r) => r.id !== id));
+      if (editingId === id) resetForm();
+      notify("Reminder deleted.");
+    } catch (error) {
+      notify(error?.userMessage || "Unable to delete reminder.", "error");
+    }
+  };
+
+  const editReminder = (reminder) => {
+    setEditingId(reminder.id);
+    setTitle(reminder.title);
+    setDescription(reminder.description || "");
+    setFrequency(reminder.frequency || "daily");
+  };
+
   return (
-    <div className="flex h-screen bg-[#f5efe6]">
+    <div className="flex flex-col md:flex-row min-h-full bg-[#f5efe6]">
+      {/* LEFT PANEL - Reminders List */}
+      <div className="w-full md:w-[320px] shrink-0 border-b md:border-b-0 md:border-r border-black/10 bg-[#f8f4ee] p-5 flex flex-col">
+        <h1 className="text-2xl font-serif text-[#5a1a1a] mb-4">My Reminders</h1>
 
-      {/* Sidebar */}
-      <Sidebar onNavigate={onNavigate} currentPage="reminders" />
-
-      {/* Main Area */}
-      <div className="flex-1 flex">
-
-        {/* LEFT PANEL - Reminders List */}
-        <div className="w-[320px] border-r border-black/10 bg-[#f8f4ee] p-4 overflow-y-auto flex flex-col">
-
-          <h1 className="text-3xl font-serif text-[#5a1a1a] mb-6">
-            My Reminders
-          </h1>
-
-          {reminders.length === 0 ? (
-            <div className="text-center py-12 flex-1 flex items-center justify-center">
-              <div>
-                <p className="text-gray-400 text-lg">🔔</p>
-                <p className="text-gray-500 mt-4">
-                  No reminders yet.<br />
-                  Create one to get started.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3 flex-1 overflow-y-auto">
-              {reminders.map((reminder) => (
-                <div
-                  key={reminder.id}
-                  onClick={() => editReminder(reminder)}
-                  className={`p-4 rounded-2xl cursor-pointer transition ${
-                    editingId === reminder.id
-                      ? "bg-[#ede4d8] border-2 border-[#5a1a1a]"
-                      : "bg-white hover:bg-[#f0e8dc]"
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-2xl">🔔</span>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-[#5a1a1a] truncate">
-                        {reminder.title}
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {reminder.frequency === "daily" ? "📅 Daily" : "📆 Weekly"}
-                      </p>
-                      {reminder.description && (
-                        <p className="text-xs text-gray-600 mt-2 line-clamp-2">
-                          {reminder.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-        </div>
-
-        {/* RIGHT PANEL - Create/Edit Reminder */}
-        <div className="flex-1 flex flex-col">
-
-          {/* Header */}
-          <div className="border-b border-black/10 px-8 py-5 bg-[#f8f4ee]">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-full bg-[#5a1a1a] flex items-center justify-center text-2xl">
-                🔔
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold text-[#5a1a1a]">
-                  {editingId ? "Edit Reminder" : "New Reminder"}
-                </h2>
-                <p className="text-gray-500 text-sm">
-                  {editingId ? "Update your reminder" : "Create a new reminder"}
-                </p>
-              </div>
+        {loading ? (
+          <p className="text-sm text-gray-500 py-8">Loading reminders...</p>
+        ) : reminders.length === 0 ? (
+          <div className="text-center py-12 flex-1 flex items-center justify-center">
+            <div>
+              <p className="text-gray-400 text-2xl">🔔</p>
+              <p className="text-gray-500 text-sm mt-3">
+                No reminders yet. Create one to stay on track.
+              </p>
             </div>
           </div>
-
-          {/* Form */}
-          <div className="flex-1 overflow-y-auto px-10 py-8">
-
-            <div className="bg-white rounded-3xl p-8 max-w-2xl shadow-sm">
-
-              <div className="space-y-6">
-
-                {/* Title */}
-                <div>
-                  <label className="block text-sm font-semibold text-[#5a1a1a] mb-2">
-                    Reminder Title *
-                  </label>
+        ) : (
+          <div className="space-y-3 flex-1 overflow-y-auto">
+            {reminders.map((reminder) => (
+              <div
+                key={reminder.id}
+                onClick={() => editReminder(reminder)}
+                className={`p-4 rounded-2xl cursor-pointer transition ${
+                  editingId === reminder.id
+                    ? "bg-[#ede4d8] border-2 border-[#5a1a1a]"
+                    : "bg-white hover:bg-[#f0e8dc]"
+                }`}
+              >
+                <div className="flex items-start gap-3">
                   <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g., Review Budget, Check Savings Goal"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#5a1a1a] focus:ring-2 focus:ring-[#5a1a1a]/20"
+                    type="checkbox"
+                    checked={Boolean(reminder.completed)}
+                    onChange={(e) => handleToggleCompleted(e, reminder)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="mt-1 accent-[#5a1a1a] cursor-pointer"
                   />
-                </div>
-
-                {/* Description */}
-                <div>
-                  <label className="block text-sm font-semibold text-[#5a1a1a] mb-2">
-                    Description
-                  </label>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Add details about your reminder..."
-                    rows="4"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-[#5a1a1a] focus:ring-2 focus:ring-[#5a1a1a]/20 resize-none"
-                  />
-                </div>
-
-                {/* Frequency */}
-                <div>
-                  <label className="block text-sm font-semibold text-[#5a1a1a] mb-2">
-                    Frequency
-                  </label>
-                  <div className="flex gap-4">
-                    <button
-                      onClick={() => setFrequency("daily")}
-                      className={`px-6 py-2 rounded-lg font-medium transition ${
-                        frequency === "daily"
-                          ? "bg-[#5a1a1a] text-white"
-                          : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  <div className="flex-1 min-w-0">
+                    <h3
+                      className={`font-semibold text-sm truncate ${
+                        reminder.completed ? "line-through text-gray-400" : "text-[#5a1a1a]"
                       }`}
                     >
-                      📅 Daily
-                    </button>
-                    <button
-                      onClick={() => setFrequency("weekly")}
-                      className={`px-6 py-2 rounded-lg font-medium transition ${
-                        frequency === "weekly"
-                          ? "bg-[#5a1a1a] text-white"
-                          : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                      }`}
-                    >
-                      📆 Weekly
-                    </button>
+                      {reminder.title}
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-1 capitalize">
+                      {reminder.frequency === "daily"
+                        ? "📅 Daily"
+                        : reminder.frequency === "weekly"
+                        ? "📆 Weekly"
+                        : "🗓️ Monthly"}
+                    </p>
+                    {reminder.description && (
+                      <p className="text-xs text-gray-600 mt-1.5 line-clamp-2">
+                        {reminder.description}
+                      </p>
+                    )}
                   </div>
                 </div>
-
               </div>
-
-              {/* Buttons */}
-              <div className="flex gap-3 mt-8 pt-6 border-t border-gray-200">
-                <button
-                  onClick={addReminder}
-                  className="flex-1 px-6 py-3 bg-[#5a1a1a] text-white rounded-lg hover:bg-[#4a0f0f] transition font-medium"
-                >
-                  {editingId ? "Update Reminder" : "Add Reminder"}
-                </button>
-                {editingId && (
-                  <>
-                    <button
-                      onClick={cancelEdit}
-                      className="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition font-medium"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={() => {
-                        deleteReminder(editingId);
-                        cancelEdit();
-                      }}
-                      className="px-6 py-3 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition font-medium"
-                    >
-                      Delete
-                    </button>
-                  </>
-                )}
-              </div>
-
-            </div>
-
+            ))}
           </div>
-
-        </div>
-
+        )}
       </div>
 
+      {/* RIGHT PANEL - Form */}
+      <div className="flex-1 flex flex-col">
+        <div className="border-b border-black/10 px-6 md:px-8 py-5 bg-[#f8f4ee] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-[#5a1a1a] flex items-center justify-center text-xl">
+              🔔
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-[#5a1a1a]">
+                {editingId ? "Edit Reminder" : "New Reminder"}
+              </h2>
+              <p className="text-gray-500 text-xs">
+                {editingId ? "Update your reminder" : "Create a new financial reminder"}
+              </p>
+            </div>
+          </div>
+
+          {banner.text && (
+            <span
+              className={`text-xs px-3 py-1.5 rounded-full font-medium ${
+                banner.type === "error"
+                  ? "bg-red-100 text-red-700"
+                  : "bg-green-100 text-green-700"
+              }`}
+            >
+              {banner.text}
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 p-6 md:p-8">
+          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-2xl shadow-xs border border-[#e8dccb]">
+            <div className="space-y-5">
+              <div>
+                <label className="block text-xs font-semibold text-[#5a1a1a] mb-1.5">
+                  Reminder Title *
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Review Budget, Pay Credit Card Bill"
+                  className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:border-[#5a1a1a]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5a1a1a] mb-1.5">
+                  Description
+                </label>
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Add details about your reminder..."
+                  rows="4"
+                  className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:border-[#5a1a1a] resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5a1a1a] mb-2">
+                  Frequency
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  {[
+                    { key: "daily", label: "📅 Daily" },
+                    { key: "weekly", label: "📆 Weekly" },
+                    { key: "monthly", label: "🗓️ Monthly" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setFrequency(opt.key)}
+                      className={`px-5 py-2 rounded-xl text-sm font-medium transition cursor-pointer ${
+                        frequency === opt.key
+                          ? "bg-[#5a1a1a] text-white"
+                          : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-8 pt-5 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={handleSaveReminder}
+                className="flex-1 px-6 py-2.5 bg-[#5a1a1a] text-white rounded-xl hover:bg-[#4a0f0f] transition font-medium text-sm cursor-pointer"
+              >
+                {editingId ? "Update Reminder" : "Add Reminder"}
+              </button>
+              {editingId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="px-5 py-2.5 bg-gray-200 text-gray-700 rounded-xl hover:bg-gray-300 transition font-medium text-sm cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReminder(editingId)}
+                    className="px-5 py-2.5 bg-red-100 text-red-600 rounded-xl hover:bg-red-200 transition font-medium text-sm cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

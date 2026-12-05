@@ -25,8 +25,7 @@ export const getAnalytics = async (req, res) => {
       success: true,
       monthly,
     });
-
-  } catch (error) {
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Server Error",

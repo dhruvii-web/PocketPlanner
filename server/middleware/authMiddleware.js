@@ -39,7 +39,7 @@ const protect = async (req, res, next) => {
         message: "Not Authorized",
       });
     }
-  } catch (error) {
+  } catch (_error) {
     return res.status(401).json({
       success: false,
       message: "Invalid Token",

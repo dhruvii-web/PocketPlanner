@@ -1,437 +1,443 @@
-import { useState, useEffect } from "react";
-import Sidebar from "../components/Sidebar";
-import { generateInsights } from "../data/insightRules";
-import { askAI } from "../services/aiService";
-import { buildUserContext } from "../services/pocketGuideEngine";
+import { useEffect, useState } from "react";
+import FormattedText from "../components/FormattedText";
+import { getDashboard } from "../services/dashboardService";
+import {
+  createChatThread,
+  deleteChatThread,
+  getChatThreads,
+  renameChatThread,
+  sendChatMessage,
+} from "../services/chatService";
+import { getSpaces, saveToSpace } from "../services/spaceService";
 
-const InboxPage = ({ onNavigate }) => {
-  const [chatThreads, setChatThreads] = useState(() => {
-    const saved = JSON.parse(localStorage.getItem("chatThreads") || "[]");
-    return saved;
-  });
-
-  const [selectedThreadId, setSelectedThreadId] = useState(() => {
-    return "daily-insights";
-  });
-
+const InboxPage = () => {
+  const [chatThreads, setChatThreads] = useState([]);
+  const [selectedThreadId, setSelectedThreadId] = useState("daily-insights");
+  const [insights, setInsights] = useState([]);
+  const [spaces, setSpaces] = useState([]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [insights, setInsights] = useState(() => generateInsights());
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editingName, setEditingName] = useState("");
+  const [saveModal, setSaveModal] = useState({ open: false, text: "", sourceTitle: "" });
+  const [spaceTitle, setSpaceTitle] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
 
-  // Check daily insights refresh
   useEffect(() => {
-    const lastRefresh = JSON.parse(localStorage.getItem("insightsLastRefresh") || "null");
-    const today = new Date().toLocaleDateString();
-
-    if (!lastRefresh || lastRefresh.date !== today) {
-      const newInsights = generateInsights();
-      setInsights(newInsights);
-      localStorage.setItem(
-        "insightsLastRefresh",
-        JSON.stringify({ date: today, timestamp: Date.now() })
-      );
-    }
+    let active = true;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const [threadsData, dashData, spacesData] = await Promise.all([
+          getChatThreads(),
+          getDashboard().catch(() => ({ insights: [] })),
+          getSpaces().catch(() => []),
+        ]);
+        if (!active) return;
+        setChatThreads(threadsData);
+        setInsights(dashData?.insights || []);
+        setSpaces(spacesData);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Get current thread
-  const currentThread = chatThreads.find(t => t.id === selectedThreadId);
+  const showToast = (msg) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(""), 3000);
+  };
+
+  const currentThread = chatThreads.find((t) => t.id === selectedThreadId);
   const messages = currentThread?.messages || [];
   const isInsightsChat = selectedThreadId === "daily-insights";
-  const isReadOnly = isInsightsChat;
 
-  const createNewChat = () => {
-    const newId = `chat-${Date.now()}`;
-    const newThread = {
-      id: newId,
-      name: `Chat ${chatThreads.length + 1}`,
-      messages: [{
-        text: "Hi! I'm PocketGuide 👋\n\nI can help you understand spending, savings, investments, trips, goals, bill splitting (Divido), financial planning and market changes.\n\nAsk me anything.",
-        sender: "bot",
-      }],
-      createdAt: new Date().toLocaleDateString(),
-    };
-
-    const updated = [newThread, ...chatThreads];
-    setChatThreads(updated);
-    localStorage.setItem("chatThreads", JSON.stringify(updated));
-    setSelectedThreadId(newId);
-  };
-
-  const updateThreadMessages = (threadId, newMessages) => {
-    const updated = chatThreads.map(thread => {
-      if (thread.id === threadId) {
-        return {
-          ...thread,
-          messages: newMessages,
-        };
-      }
-      return thread;
-    });
-    setChatThreads(updated);
-    localStorage.setItem("chatThreads", JSON.stringify(updated));
-  };
-
-  const deleteThread = (threadId) => {
-    const updated = chatThreads.filter(t => t.id !== threadId);
-    setChatThreads(updated);
-    localStorage.setItem("chatThreads", JSON.stringify(updated));
-    setOpenMenuId(null);
-    
-    if (selectedThreadId === threadId) {
-      // If no chats left, stay on insights, otherwise pick first chat
-      if (updated.length === 0) {
-        setSelectedThreadId("daily-insights");
-      } else {
-        setSelectedThreadId(updated[0].id);
-      }
+  const createNewChat = async () => {
+    try {
+      const created = await createChatThread(`Chat ${chatThreads.length + 1}`);
+      setChatThreads((prev) => [created, ...prev]);
+      setSelectedThreadId(created.id);
+    } catch (error) {
+      showToast(error?.userMessage || "Could not create chat.");
     }
   };
 
-  const renameThread = (threadId) => {
-    const thread = chatThreads.find(t => t.id === threadId);
-    if (!thread) return;
-    
-    const newName = prompt("New name for chat:", thread.name);
-    if (!newName) return;
+  const handleDeleteThread = async (threadId) => {
+    try {
+      await deleteChatThread(threadId);
+      const updated = chatThreads.filter((t) => t.id !== threadId);
+      setChatThreads(updated);
+      setOpenMenuId(null);
+      if (selectedThreadId === threadId) {
+        setSelectedThreadId(updated.length > 0 ? updated[0].id : "daily-insights");
+      }
+    } catch (error) {
+      showToast(error?.userMessage || "Could not delete chat.");
+    }
+  };
 
-    const updated = chatThreads.map(t =>
-      t.id === threadId ? { ...t, name: newName } : t
-    );
-    setChatThreads(updated);
-    localStorage.setItem("chatThreads", JSON.stringify(updated));
+  const startRename = (thread) => {
+    setEditingId(thread.id);
+    setEditingName(thread.name);
     setOpenMenuId(null);
   };
 
-  const handleSaveToSpace = (msgText, insightTitle = null) => {
-    const spaceName = prompt("Save under this Space name:");
-    if (!spaceName) return;
-
-    const existing = JSON.parse(
-      localStorage.getItem("savedSpaces") || "[]"
-    );
-
-    const spaceIndex = existing.findIndex(s => s.title === spaceName);
-
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-    const dateStr = now.toLocaleDateString();
-
-    if (spaceIndex !== -1) {
-      if (!existing[spaceIndex].messages) {
-        existing[spaceIndex].messages = [];
-      }
-      existing[spaceIndex].messages.push({
-        id: Date.now(),
-        content: msgText,
-        savedAt: `${dateStr} ${timeStr}`
-      });
-    } else {
-      existing.push({
-        id: Date.now(),
-        title: spaceName,
-        messages: [{
-          id: Date.now(),
-          content: msgText,
-          savedAt: `${dateStr} ${timeStr}`
-        }],
-        createdAt: dateStr,
-      });
+  const submitRename = async (threadId) => {
+    if (!editingName.trim()) {
+      setEditingId(null);
+      return;
     }
+    try {
+      const updated = await renameChatThread(threadId, editingName.trim());
+      setChatThreads((prev) => prev.map((t) => (t.id === threadId ? updated : t)));
+      setEditingId(null);
+    } catch (error) {
+      showToast(error?.userMessage || "Unable to rename chat.");
+    }
+  };
 
-    localStorage.setItem("savedSpaces", JSON.stringify(existing));
-    alert("Saved to My Spaces ⭐");
+  const openSaveToSpace = (text, sourceTitle = "") => {
+    setSpaceTitle("");
+    setSaveModal({ open: true, text, sourceTitle });
+  };
+
+  const confirmSaveToSpace = async (e) => {
+    e.preventDefault();
+    if (!spaceTitle.trim()) return;
+    try {
+      const updatedSpace = await saveToSpace({
+        title: spaceTitle.trim(),
+        content: saveModal.text,
+        sourceTitle: saveModal.sourceTitle,
+      });
+      setSpaces((prev) => {
+        const exists = prev.some((s) => s.id === updatedSpace.id);
+        return exists
+          ? prev.map((s) => (s.id === updatedSpace.id ? updatedSpace : s))
+          : [updatedSpace, ...prev];
+      });
+      setSaveModal({ open: false, text: "", sourceTitle: "" });
+      showToast(`Saved to "${updatedSpace.title}"`);
+    } catch (error) {
+      showToast(error?.userMessage || "Unable to save to My Spaces.");
+    }
   };
 
   const sendMessage = async () => {
-    if (!input.trim() || !selectedThreadId || isReadOnly) return;
+    if (!input.trim() || !selectedThreadId || isInsightsChat || sending) return;
 
-    const currentInput = input;
-    const userMessage = {
-      text: currentInput,
-      sender: "user",
-    };
+    const currentInput = input.trim();
+    const optimisticMessages = [...messages, { sender: "user", text: currentInput }];
 
-    const updatedMessages = [...messages, userMessage];
-    updateThreadMessages(selectedThreadId, updatedMessages);
-
+    setChatThreads((prev) =>
+      prev.map((t) => (t.id === selectedThreadId ? { ...t, messages: optimisticMessages } : t))
+    );
     setInput("");
-    setLoading(true);
+    setSending(true);
 
     try {
-      const userContext = buildUserContext();
-      const aiResponse = await askAI(currentInput, userContext);
-
-      const botReply = {
-        text: aiResponse,
-        sender: "bot",
-      };
-
-      updateThreadMessages(selectedThreadId, [...updatedMessages, botReply]);
+      const { thread } = await sendChatMessage(selectedThreadId, currentInput);
+      setChatThreads((prev) => prev.map((t) => (t.id === selectedThreadId ? thread : t)));
     } catch (error) {
-      console.error(error);
-
-      const errorMsg = {
-        text: "I couldn't process that right now. Please try again.",
-        sender: "bot",
-      };
-
-      updateThreadMessages(selectedThreadId, [...updatedMessages, errorMsg]);
+      showToast(error?.userMessage || "PocketGuide failed to respond.");
+    } finally {
+      setSending(false);
     }
-
-    setLoading(false);
   };
 
   return (
-    <div className="flex h-screen bg-[#f5efe6]">
+    <div className="flex flex-col md:flex-row h-full bg-[#f5efe6]">
+      {/* LEFT PANEL - Chat Threads */}
+      <div className="w-full md:w-[280px] shrink-0 border-b md:border-b-0 md:border-r border-black/10 bg-[#f8f4ee] p-4 flex flex-col max-h-60 md:max-h-none overflow-hidden">
+        <button
+          type="button"
+          onClick={createNewChat}
+          className="mb-3 w-full px-4 py-2.5 bg-[#5a1a1a] text-white rounded-xl hover:bg-[#4a0f0f] transition font-medium text-sm cursor-pointer"
+        >
+          + New PocketGuide Chat
+        </button>
 
-      {/* Sidebar */}
-      <Sidebar onNavigate={onNavigate} currentPage="inbox" />
-
-      {/* Main Area */}
-      <div className="flex-1 flex">
-
-        {/* LEFT PANEL - Chat Threads */}
-        <div className="w-[280px] border-r border-black/10 bg-[#f8f4ee] p-4 flex flex-col overflow-hidden">
-
-          <button
-            onClick={createNewChat}
-            className="mb-4 w-full px-4 py-3 bg-[#5a1a1a] text-white rounded-lg hover:bg-[#4a0f0f] transition font-medium text-sm"
+        <div className="flex-1 overflow-y-auto space-y-2">
+          {/* Daily Insights */}
+          <div
+            onClick={() => setSelectedThreadId("daily-insights")}
+            className={`p-3 rounded-xl cursor-pointer transition ${
+              selectedThreadId === "daily-insights"
+                ? "bg-[#ede4d8] border-2 border-[#5a1a1a]"
+                : "bg-white hover:bg-[#f0e8dc]"
+            }`}
           >
-            + New Chat
-          </button>
+            <div className="flex items-center gap-2">
+              <span className="text-lg">📊</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-[#5a1a1a] truncate">Daily Insights</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {insights.length} live insight{insights.length !== 1 ? "s" : ""}
+                </p>
+              </div>
+            </div>
+          </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2">
-            {/* Daily Insights - Pinned at top */}
+          {chatThreads.map((thread) => (
             <div
-              onClick={() => setSelectedThreadId("daily-insights")}
-              className={`p-3 rounded-lg cursor-pointer transition group ${
-                selectedThreadId === "daily-insights"
-                  ? "bg-gradient-to-r from-[#ede4d8] to-[#e6dbcd] border-2 border-[#5a1a1a]"
+              key={thread.id}
+              onClick={() => setSelectedThreadId(thread.id)}
+              className={`p-3 rounded-xl cursor-pointer transition group relative ${
+                selectedThreadId === thread.id
+                  ? "bg-[#ede4d8] border border-[#5a1a1a]/30"
                   : "bg-white hover:bg-[#f0e8dc]"
               }`}
             >
-              <div className="flex items-center gap-2">
-                <span className="text-lg">📊</span>
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-[#5a1a1a] truncate">
-                    Daily Insights
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {insights.length} insight{insights.length !== 1 ? 's' : ''}
-                  </p>
+                  {editingId === thread.id ? (
+                    <input
+                      type="text"
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={() => submitRename(thread.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") submitRename(thread.id);
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                      autoFocus
+                      className="w-full px-2 py-1 text-sm border rounded bg-white"
+                    />
+                  ) : (
+                    <p className="text-sm font-medium text-[#5a1a1a] truncate">{thread.name}</p>
+                  )}
+                  <p className="text-xs text-gray-500 mt-0.5">{thread.messages.length} msgs</p>
+                </div>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenuId(openMenuId === thread.id ? null : thread.id);
+                    }}
+                    className="text-gray-400 hover:text-[#5a1a1a] transition text-lg px-1.5 py-0.5 hover:bg-gray-200 rounded cursor-pointer"
+                  >
+                    ⋮
+                  </button>
+
+                  {openMenuId === thread.id && (
+                    <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-30 min-w-[130px] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          startRename(thread);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-gray-700 hover:bg-gray-100 border-b border-gray-100 cursor-pointer"
+                      >
+                        ✏️ Rename
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteThread(thread.id);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        🗑️ Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
+          ))}
+        </div>
+      </div>
 
-            {/* Regular Chats */}
-            {chatThreads.map((thread) => (
-              <div
-                key={thread.id}
-                onClick={() => setSelectedThreadId(thread.id)}
-                className={`p-3 rounded-lg cursor-pointer transition group relative ${
-                  selectedThreadId === thread.id
-                    ? "bg-[#ede4d8]"
-                    : "bg-white hover:bg-[#f0e8dc]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-[#5a1a1a] truncate">
-                      {thread.name}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {thread.messages.length} msg
-                    </p>
+      {/* RIGHT PANEL - Chat / Insights */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <div className="border-b border-black/10 px-6 py-4 bg-[#f8f4ee] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#5a1a1a] flex items-center justify-center text-xl">
+              {isInsightsChat ? "📊" : "🧠"}
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-[#5a1a1a]">
+                {isInsightsChat ? "Daily Insights" : currentThread?.name || "PocketGuide"}
+              </h2>
+              <p className="text-xs text-gray-500">
+                {isInsightsChat ? "Generated from your live Pocket Planner data" : "AI Financial Assistant"}
+              </p>
+            </div>
+          </div>
+
+          {statusMessage && (
+            <span className="text-xs px-3 py-1.5 rounded-full bg-green-100 text-green-800 font-medium">
+              {statusMessage}
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-4">
+          {loading ? (
+            <p className="text-center text-gray-500 py-12">Loading PocketGuide...</p>
+          ) : isInsightsChat ? (
+            <div className="space-y-3 max-w-3xl">
+              {insights.map((insight, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white rounded-2xl p-5 border-l-4 border-[#5a1a1a] shadow-xs"
+                >
+                  <div className="flex items-start gap-4">
+                    <span className="text-2xl">{insight.icon}</span>
+                    <div className="flex-1">
+                      <h4 className="text-base font-semibold text-[#5a1a1a]">{insight.title}</h4>
+                      <p className="text-sm text-gray-700 mt-1">{insight.message}</p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openSaveToSpace(`[${insight.title}]\n\n${insight.message}`, insight.title)
+                        }
+                        className="mt-3 text-xs text-[#5a1a1a] font-medium hover:underline cursor-pointer"
+                      >
+                        ⭐ Save to My Spaces
+                      </button>
+                    </div>
                   </div>
-                  
-                  <div className="relative">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenMenuId(openMenuId === thread.id ? null : thread.id);
-                      }}
-                      className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-[#5a1a1a] transition text-xl p-1 hover:bg-gray-200 rounded"
-                    >
-                      ⋮
-                    </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              {messages.map((msg, index) => (
+                <div
+                  key={msg._id || index}
+                  className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`px-5 py-3 rounded-2xl max-w-2xl shadow-xs text-sm ${
+                      msg.sender === "user"
+                        ? "bg-[#5a1a1a] text-white whitespace-pre-wrap"
+                        : "bg-white text-gray-700"
+                    }`}
+                  >
+                    {msg.sender === "user" ? msg.text : <FormattedText text={msg.text} />}
 
-                    {/* Three-dot menu */}
-                    {openMenuId === thread.id && (
-                      <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-[140px]">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            renameThread(thread.id);
-                          }}
-                          className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 border-b border-gray-200 flex items-center gap-2"
-                        >
-                          ✏️ Rename
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteThread(thread.id);
-                          }}
-                          className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
-                        >
-                          🗑️ Delete
-                        </button>
-                      </div>
+                    {msg.sender === "bot" && index > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openSaveToSpace(msg.text)}
+                        className="block mt-3 text-xs font-medium text-[#5a1a1a] hover:underline cursor-pointer"
+                      >
+                        ⭐ Save to My Spaces
+                      </button>
                     )}
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
 
-        </div>
-
-        {/* RIGHT PANEL - Chat Area */}
-        <div className="flex-1 flex flex-col">
-
-          {/* Header */}
-          <div className="border-b border-black/10 px-8 py-4 bg-[#f8f4ee]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-[#5a1a1a] flex items-center justify-center text-2xl">
-                  {isInsightsChat ? "📊" : "🧠"}
+              {sending && (
+                <div className="flex justify-start">
+                  <div className="bg-white px-5 py-3 rounded-2xl shadow-xs text-gray-500 text-sm">
+                    PocketGuide is thinking...
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-[#5a1a1a]">
-                    {isInsightsChat ? "Daily Insights" : "PocketGuide"}
-                  </h2>
-                  <p className="text-xs text-gray-500">
-                    {isInsightsChat ? "Updated daily • Read-only" : currentThread?.name}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Chat Content */}
-          <div className="flex-1 overflow-y-auto px-8 py-6 space-y-4">
-
-            {isInsightsChat ? (
-              // Daily Insights Display
-              <div className="space-y-3">
-                {insights.length > 0 ? (
-                  insights.map((insight, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-white rounded-2xl p-5 border-l-4 border-[#5a1a1a] shadow-sm hover:shadow-md transition"
-                    >
-                      <div className="flex items-start gap-4">
-                        <span className="text-3xl">{insight.icon}</span>
-                        <div className="flex-1">
-                          <h4 className="text-lg font-semibold text-[#5a1a1a]">
-                            {insight.title}
-                          </h4>
-                          <p className="text-gray-700 mt-2">
-                            {insight.message}
-                          </p>
-                          <button
-                            onClick={() => handleSaveToSpace(
-                              `[${insight.title}]\n\n${insight.message}`,
-                              insight.title
-                            )}
-                            className="mt-3 text-sm text-[#5a1a1a] font-medium hover:underline flex items-center gap-1"
-                          >
-                            ⭐ Save to My Spaces
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-12">
-                    <p className="text-gray-400 text-lg">✨</p>
-                    <p className="text-gray-500 mt-4">No insights today</p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              // Regular Chat Messages
-              <>
-                {messages.map((msg, index) => (
-                  <div
-                    key={index}
-                    className={`flex ${
-                      msg.sender === "user" ? "justify-end" : "justify-start"
-                    }`}
-                  >
-                    <div
-                      className={`px-5 py-3 rounded-2xl max-w-2xl shadow-sm whitespace-pre-wrap ${
-                        msg.sender === "user"
-                          ? "bg-[#5a1a1a] text-white"
-                          : "bg-white text-gray-700"
-                      }`}
-                    >
-                      {msg.text}
-
-                      {msg.sender === "bot" && index > 0 && (
-                        <button
-                          onClick={() => handleSaveToSpace(msg.text)}
-                          className="block mt-3 text-xs font-medium hover:underline"
-                          style={{
-                            color: msg.sender === "user" ? "white" : "#5a1a1a"
-                          }}
-                        >
-                          ⭐ Save to My Spaces
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-
-                {loading && (
-                  <div className="flex justify-start">
-                    <div className="bg-white px-5 py-3 rounded-2xl shadow-sm text-gray-500 text-sm">
-                      PocketGuide is thinking...
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-          </div>
-
-          {/* Input */}
-          {!isReadOnly && (
-            <div className="p-6 border-t border-black/10 bg-[#f8f4ee]">
-              <div className="bg-white rounded-full px-6 py-4 flex items-center justify-between shadow-sm">
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      sendMessage();
-                    }
-                  }}
-                  placeholder="Ask PocketGuide something..."
-                  className="flex-1 bg-transparent outline-none text-gray-700 text-sm"
-                />
-                <button
-                  onClick={sendMessage}
-                  disabled={loading}
-                  className="text-[#5a1a1a] text-2xl hover:scale-110 transition disabled:opacity-50"
-                >
-                  ➤
-                </button>
-              </div>
-            </div>
+              )}
+            </>
           )}
-
         </div>
 
+        {!isInsightsChat && (
+          <div className="p-4 md:p-6 border-t border-black/10 bg-[#f8f4ee]">
+            <div className="bg-white rounded-full px-5 py-3 flex items-center gap-3 shadow-xs border border-black/5">
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") sendMessage();
+                }}
+                placeholder="Ask PocketGuide about spending, SIPs, goals, or trips..."
+                className="flex-1 bg-transparent outline-none text-gray-700 text-sm"
+              />
+              <button
+                type="button"
+                onClick={sendMessage}
+                disabled={sending || !input.trim()}
+                className="px-4 py-1.5 rounded-full bg-[#5a1a1a] text-white text-sm font-medium hover:bg-[#471414] transition disabled:opacity-50 cursor-pointer"
+              >
+                Send
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
+      {/* Save to Space Modal */}
+      {saveModal.open && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <form
+            onSubmit={confirmSaveToSpace}
+            className="bg-[#f8f4ee] border border-[#d9c7b0] rounded-2xl max-w-md w-full p-6 shadow-xl"
+          >
+            <h3 className="text-lg font-semibold text-[#5a1a1a]">Save to My Spaces</h3>
+            <p className="text-xs text-gray-600 mt-1">
+              Choose an existing space or enter a new space name.
+            </p>
+
+            {spaces.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-3">
+                {spaces.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSpaceTitle(s.title)}
+                    className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${
+                      spaceTitle === s.title
+                        ? "bg-[#5a1a1a] text-white border-[#5a1a1a]"
+                        : "bg-white text-gray-700 border-gray-300"
+                    }`}
+                  >
+                    {s.title}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <input
+              type="text"
+              value={spaceTitle}
+              onChange={(e) => setSpaceTitle(e.target.value)}
+              placeholder="e.g., Tax Planning, Goa Trip Notes"
+              className="w-full mt-4 px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm"
+              autoFocus
+            />
+
+            <div className="flex gap-2 mt-5">
+              <button
+                type="submit"
+                className="flex-1 py-2 bg-[#5a1a1a] text-white rounded-xl text-sm font-medium cursor-pointer"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setSaveModal({ open: false, text: "", sourceTitle: "" })}
+                className="flex-1 py-2 bg-gray-200 text-gray-800 rounded-xl text-sm font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };
